@@ -1,65 +1,112 @@
 ﻿#define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
-#define GLM_FORCE_RADIANS
-#define GLM_FORCE_DEPTH_ZERO_TO_ONE
-#include <glm/vec4.hpp>
-#include <glm/mat4x4.hpp>
 #include <iostream>
+#include <vector>
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Core/Factory.h>
+
+#include "Core/Time.h"
+#include "ECS/World.hpp"
+#include "Physics/PhysicsManager.hpp"
+#include "Scripting/LuauManager.hpp"
+
+struct Transform { float x, y, z; };
 
 VkInstance instance = VK_NULL_HANDLE;
+VkSurfaceKHR surface = VK_NULL_HANDLE;
+VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
 
-void initVulkan() {
-    VkApplicationInfo appInfo{};
-    appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "ModusEngine";
-    appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = "Modus";
-    appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = VK_API_VERSION_1_3;
+void initVulkan(GLFWwindow* window) {
+	VkApplicationInfo appInfo{};
+	appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+	appInfo.pApplicationName = "ModusEngine";
+	appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
+	appInfo.pEngineName = "Modus";
+	appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
+	appInfo.apiVersion = VK_API_VERSION_1_3;
 
-    VkInstanceCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    createInfo.pApplicationInfo = &appInfo;
+	VkInstanceCreateInfo createInfo{};
+	createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+	createInfo.pApplicationInfo = &appInfo;
 
-    uint32_t glfwExtensionCount = 0;
-    const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
-    createInfo.enabledExtensionCount = glfwExtensionCount;
-    createInfo.ppEnabledExtensionNames = glfwExtensions;
+	uint32_t glfwExtensionCount = 0;
+	const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+	createInfo.enabledExtensionCount = glfwExtensionCount;
+	createInfo.ppEnabledExtensionNames = glfwExtensions;
 
-    VkResult result = vkCreateInstance(&createInfo, nullptr, &instance);
-    if (result != VK_SUCCESS) {
-        std::cerr << "Failed to create Vulkan instance" << std::endl;
-        exit(EXIT_FAILURE);
-    }
-    std::cout << "Vulkan instance created successfully" << std::endl;
+	if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS) {
+		std::cerr << "Failed to create Vulkan instance!" << std::endl;
+		exit(EXIT_FAILURE);
+	}
+
+	if (glfwCreateWindowSurface(instance, window, nullptr, &surface) != VK_SUCCESS) {
+		std::cerr << "Failed to create window surface!" << std::endl;
+		exit(EXIT_FAILURE);
+	}
+
+	uint32_t deviceCount = 0;
+	vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
+	std::vector<VkPhysicalDevice> devices(deviceCount);
+	vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
+	physicalDevice = devices[0];
+
+	VkPhysicalDeviceProperties props;
+	vkGetPhysicalDeviceProperties(physicalDevice, &props);
+	std::cout << "Vulkan OK. GPU: " << props.deviceName << std::endl;
 }
 
 int main() {
-    glfwInit();
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+	glfwInit();
+	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+	GLFWwindow* window = glfwCreateWindow(800, 600, "ModusEngine", nullptr, nullptr);
 
-    GLFWwindow* window = glfwCreateWindow(800, 600, "ModusEngine", nullptr, nullptr);
-    if (!window) {
-        glfwTerminate();
-        return -1;
-    }
+	initVulkan(window);
 
-    initVulkan();
+	{
+		PhysicsManager physics;
+		physics.Initialize();
 
-    uint32_t extensionCount = 0;
-    vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
-    std::cout << "Vulkan extensions: " << extensionCount << std::endl;
+		World world;
+		world.GetECS().component<Transform>();
 
-    glm::mat4 matrix(1.0f);
-    glm::vec4 vec(1.0f);
-    auto test = matrix * vec;
+		JPH::BodyID boxID = physics.CreateBox(JPH::RVec3(0, 10, 0), JPH::Vec3(1.0f, 1.0f, 1.0f));
 
-    while (!glfwWindowShouldClose(window)) {
-        glfwPollEvents();
-    }
+		auto entity = world.GetECS().entity("BoxEntity")
+			.set<Transform>({ 0.0f, 10.0f, 0.0f });
 
-    vkDestroyInstance(instance, nullptr);
-    glfwDestroyWindow(window);
-    glfwTerminate();
-    return 0;
+		LuauManager scripting;
+		scripting.RunScript("print('ModusEngine Core Systems Online.')", "boot");
+
+		Time gameTime(1.0f / 60.0f);
+		std::cout << "Entering Main Loop..." << std::endl;
+
+		while (!glfwWindowShouldClose(window)) {
+			glfwPollEvents();
+			gameTime.Update();
+			int maxUpdates = 5;
+			while (gameTime.ShouldUpdatePhysics() && maxUpdates > 0) {
+				physics.Update(gameTime.GetFixedDeltaTime());
+				gameTime.ConsumePhysicsTime();
+				maxUpdates--;
+			}
+			JPH::RVec3 pos = physics.GetPosition(boxID);
+			auto t = entity.get_mut<Transform>();
+			t.x = (float)pos.GetX();
+			t.y = (float)pos.GetY();
+			t.z = (float)pos.GetZ();
+			world.Update();
+		}
+	}
+
+	if (JPH::Factory::sInstance) {
+		delete JPH::Factory::sInstance;
+		JPH::Factory::sInstance = nullptr;
+	}
+
+	vkDestroySurfaceKHR(instance, surface, nullptr);
+	vkDestroyInstance(instance, nullptr);
+	glfwDestroyWindow(window);
+	glfwTerminate();
+	return 0;
 }
