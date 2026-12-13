@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/Lunar/source/repos/ModusEngine/build/cmake_install.cmake",
+		"C:/Users/Lunar/source/repos/ModusEngine/build/ModusEngine/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

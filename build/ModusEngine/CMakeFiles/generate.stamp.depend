@@ -1,0 +1,6 @@
+# CMake generation dependency list for this directory.
+C:/Users/Lunar/source/repos/ModusEngine/ModusEngine/CMakeLists.txt
+C:/Users/Lunar/vcpkg/installed/x64-windows/share/Jolt/JoltConfig.cmake
+C:/Users/Lunar/vcpkg/installed/x64-windows/share/Jolt/JoltTargets-debug.cmake
+C:/Users/Lunar/vcpkg/installed/x64-windows/share/Jolt/JoltTargets-release.cmake
+C:/Users/Lunar/vcpkg/installed/x64-windows/share/Jolt/JoltTargets.cmake

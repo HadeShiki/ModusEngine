@@ -1,0 +1,3 @@
+C:/Users/Lunar/source/repos/ModusEngine/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/Lunar/source/repos/ModusEngine/build/CMakeFiles/ZERO_CHECK.dir
+C:/Users/Lunar/source/repos/ModusEngine/build/ModusEngine/CMakeFiles/ModusEngine.dir
